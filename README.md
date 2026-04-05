@@ -1,12 +1,12 @@
-# 🧠 Emotion Detection from Text
-### *Machine Learning & NLP — Department of Electronics and Communication Engineering*
+# Emotion Detection from Text
+### Machine Learning and NLP — Department of Electronics and Communication Engineering
 
-> **Authors:** Abhinav Singh · Manikant Sagar · Bibek Shah · Prashanna Kumar Yadav  
+> **Authors:** Abhinav Singh · Manikant Sagar · Bibek Shah · Prashanna Kumar Yadav
 > **Academic Year:** 2025–2026
 
 ---
 
-## 📋 Table of Contents
+## Table of Contents
 
 - [Overview](#overview)
 - [Pipeline Architecture](#pipeline-architecture)
@@ -32,30 +32,30 @@ The best model — **RoBERTa-Large** — achieves **93.5% accuracy** and **93.5%
 
 ```mermaid
 flowchart TD
-    A([📁 Raw Text Data]) --> B[Text Preprocessing]
+    A([Raw Text Data]) --> B[Text Preprocessing]
     B --> C{Feature Extraction}
 
-    C --> D[TF-IDF\nngram 1-2\n30K features]
-    C --> E[RoBERTa Tokenizer\nmax_len=128]
+    C --> D["TF-IDF\nngram 1-2, 30K features"]
+    C --> E["RoBERTa Tokenizer\nmax_len=128"]
 
-    D --> F[GPU Dense Array\ncuPy float32]
-    D --> G[GPU Sparse Matrix\ncupyx CSR]
+    D --> F["GPU Dense Array\ncuPy float32"]
+    D --> G["GPU Sparse Matrix\ncupyx CSR"]
 
-    F --> H[LinearSVC\ncuML GPU]
-    F --> I[Logistic Regression\ncuML GPU · QN solver]
-    G --> J[Multinomial Naive Bayes\ncuML GPU]
+    F --> H["LinearSVC\ncuML GPU"]
+    F --> I["Logistic Regression\ncuML GPU, QN solver"]
+    G --> J["Multinomial Naive Bayes\ncuML GPU"]
 
-    E --> K[RoBERTa-Large\n355M params\nBidirectional Transformer]
+    E --> K["RoBERTa-Large\n355M params\nBidirectional Transformer"]
     K --> L[CLS Token Pooling]
     L --> M[Dropout 0.2]
-    M --> N[Linear Head\n1024 → 6]
+    M --> N["Linear Head\n1024 to 6 classes"]
 
-    H --> O([📊 Evaluation])
+    H --> O([Evaluation])
     I --> O
     J --> O
     N --> O
 
-    O --> P[Accuracy · Precision\nRecall · F1-Score\nConfusion Matrix]
+    O --> P["Accuracy, Precision\nRecall, F1-Score\nConfusion Matrix"]
 ```
 
 ---
@@ -64,7 +64,7 @@ flowchart TD
 
 | Property | Value |
 |---|---|
-| **Source** | [Kaggle — `praveengovi/emotions-dataset-for-nlp`](https://www.kaggle.com/datasets/praveengovi/emotions-dataset-for-nlp) |
+| **Source** | [Kaggle — praveengovi/emotions-dataset-for-nlp](https://www.kaggle.com/datasets/praveengovi/emotions-dataset-for-nlp) |
 | **License** | CC-BY-SA-4.0 |
 | **Format** | `.txt` files, semicolon-separated |
 | **Train samples** | 16,000 |
@@ -76,10 +76,18 @@ flowchart TD
 ### Class Distribution (Training Set)
 
 ```mermaid
-xychart-beta horizontal
-    title "Emotion Class Distribution — Train Split"
-    x-axis ["surprise", "love", "fear", "anger", "sadness", "joy"]
-    bar [572, 1317, 1937, 2159, 4666, 5362]
+flowchart LR
+    joy["joy — 5362"]:::big
+    sadness["sadness — 4666"]:::big
+    anger["anger — 2159"]:::med
+    fear["fear — 1937"]:::med
+    love["love — 1317"]:::small
+    surprise["surprise — 572"]:::tiny
+
+    classDef big    fill:#4CAF50,color:#fff,font-weight:bold
+    classDef med    fill:#2196F3,color:#fff
+    classDef small  fill:#FF9800,color:#fff
+    classDef tiny   fill:#f44336,color:#fff
 ```
 
 > **Observation:** The dataset is imbalanced — `joy` and `sadness` are the dominant classes (~53% combined), while `surprise` is the rarest (~3.6%). This directly affects per-class F1-scores, with `surprise` being the hardest to classify across all models.
@@ -92,24 +100,24 @@ xychart-beta horizontal
 
 ```mermaid
 flowchart LR
-    subgraph Classical["🔵 Classical ML  ·  cuML GPU"]
+    subgraph Classical[Classical ML via cuML GPU]
         NB["Naive Bayes\nMultinomial"]
-        SVM["SVM\nLinearSVC · C=1.0"]
-        LR["Logistic Regression\nQN Solver · C=5.0"]
+        SVM["SVM\nLinearSVC, C=1.0"]
+        LR["Logistic Regression\nQN Solver, C=5.0"]
     end
 
-    subgraph Deep["🔴 Deep Learning  ·  PyTorch + AMP"]
+    subgraph Deep[Deep Learning via PyTorch and AMP]
         ROB["RoBERTa-Large\n355M parameters\ntorch.compile + FP16"]
     end
 
-    Classical --> Eval["Evaluation\nAccuracy · F1 · CM"]
+    Classical --> Eval["Evaluation\nAccuracy, F1, CM"]
     Deep --> Eval
 ```
 
 ### 1. Multinomial Naive Bayes (GPU)
 - Runs on GPU sparse matrix via `cuML`
 - TF-IDF features (30K, bigrams, sublinear TF)
-- Fastest to train (~1s), lowest accuracy
+- Fastest to train (~1s), lowest accuracy baseline
 
 ### 2. Linear SVM (GPU)
 - `cuML.LinearSVC` on dense cuPy array
@@ -123,28 +131,31 @@ flowchart LR
 
 ### 4. RoBERTa-Large (Transformer)
 - Pretrained: `roberta-large` (355M parameters)
-- Classification head: `Linear(1024 → 6)` with `Dropout(0.2)`
+- Classification head: `Linear(1024 -> 6)` with `Dropout(0.2)`
 - CLS token pooling
-- **Optimizations applied:**
 
 ```mermaid
-mindmap
-  root((RoBERTa\nOptimizations))
-    Speed
-      torch.compile reduce-overhead
-      FP16 Mixed Precision AMP
-      GradScaler anti-underflow
-      pin_memory + non_blocking transfers
-      prefetch_factor=4
-    Training
-      AdamW dual learning rates
-      Cosine LR schedule with warmup 10pct
-      Gradient clipping norm=1.0
-      set_to_none=True zero_grad
-    Hardware
-      TF32 matmul enabled
-      cuDNN benchmark mode
-      TF32 convolutions enabled
+flowchart TD
+    OPT[RoBERTa-Large Optimizations]
+
+    OPT --> SP[Speed]
+    OPT --> TR[Training]
+    OPT --> HW[Hardware]
+
+    SP --> SP1[torch.compile reduce-overhead]
+    SP --> SP2[FP16 Mixed Precision AMP]
+    SP --> SP3[GradScaler anti-underflow]
+    SP --> SP4[pin_memory + non_blocking transfers]
+    SP --> SP5[prefetch_factor = 4]
+
+    TR --> TR1[AdamW dual learning rates]
+    TR --> TR2[Cosine LR schedule with 10pct warmup]
+    TR --> TR3[Gradient clipping norm = 1.0]
+    TR --> TR4[set_to_none=True zero_grad]
+
+    HW --> HW1[TF32 matmul enabled]
+    HW --> HW2[cuDNN benchmark mode]
+    HW --> HW3[TF32 convolutions enabled]
 ```
 
 ---
@@ -218,49 +229,47 @@ mindmap
 ```mermaid
 flowchart TD
     A([Start]) --> B["Cell 1\nUpload kaggle.json\nVerify GPU via nvidia-smi"]
-    B --> C["Cell 2\nInstall: kaggle · transformers\ndatasets · cuML · accelerate"]
-    C --> D["Cell 3\nDownload dataset\nkaggle datasets download"]
-    D --> E["Cell 4\nLoad train/val/test splits\nLabel encode · EDA plot"]
-    E --> F["Cell 5\nTF-IDF fit · Dense/Sparse GPU arrays\nNB + SVM + LR training"]
-    F --> G["Cell 6\nConfusion Matrix — SVM"]
+    B --> C["Cell 2\nInstall: kaggle, transformers\ndatasets, cuML, accelerate"]
+    C --> D["Cell 3\nDownload dataset via\nkaggle datasets download"]
+    D --> E["Cell 4\nLoad train/val/test splits\nLabel encode and EDA plot"]
+    E --> F["Cell 5\nTF-IDF fit, Dense/Sparse GPU arrays\nNB + SVM + LR training"]
+    F --> G["Cell 6\nConfusion Matrix for SVM"]
     G --> H["Cell 7\nTokenize all splits\nBuild DataLoaders"]
     H --> I["Cell 8\nBuild RoBERTa-Large classifier\ntorch.compile"]
-    I --> J["Cell 9\nAdamW · Cosine LR · GradScaler"]
-    J --> K["Cell 10\nTraining loop\n5 epochs · AMP · FP16"]
+    I --> J["Cell 9\nAdamW, Cosine LR, GradScaler"]
+    J --> K["Cell 10\nTraining loop\n5 epochs, AMP, FP16"]
     K --> L["Cell 11\nLoad best checkpoint\nEvaluate on test set"]
     L --> M["Cell 12\nPlot training curves"]
     M --> N["Cell 13\nAll-model comparison chart"]
     N --> O["Cell 14\nLive prediction demo"]
-    O --> P([Done ✅])
+    O --> P([Done])
 ```
 
 ### Step-by-Step
 
 **Step 1 — Open Colab and set GPU runtime**
 ```
-Runtime → Change runtime type → T4 GPU (or A100 if available)
+Runtime -> Change runtime type -> T4 GPU (or A100 if available)
 ```
 
-**Step 2 — Run cells in order (1 → 14)**
+**Step 2 — Run cells in order (1 to 14)**
 
-Each cell is self-contained. Just run top to bottom:
-
-```
-Cell 1  → Upload kaggle.json when the file picker appears
-Cell 2  → Wait for all packages to install (~2 min)
-Cell 3  → Dataset downloads and unzips automatically
-Cell 4  → Loads data, prints class info, shows distribution plot
-Cell 5  → Trains NB, SVM, LR on GPU (takes ~30s total)
-Cell 6  → Renders SVM confusion matrix
-Cell 7  → Tokenizes all splits for RoBERTa
-Cell 8  → Downloads RoBERTa-Large weights (~1.4 GB, ~30s)
-Cell 9  → Sets up optimizer and scheduler
-Cell 10 → Trains RoBERTa for 5 epochs (~22 min on T4)
-Cell 11 → Evaluates best model on test set
-Cell 12 → Plots accuracy/loss curves
-Cell 13 → All-model comparison bar chart
-Cell 14 → Run predictions on any custom text
-```
+| Cell | Action | Notes |
+|---|---|---|
+| 1 | Upload `kaggle.json` | File picker appears automatically |
+| 2 | Install all packages | Takes ~2 min |
+| 3 | Download dataset | Unzips automatically to `./data` |
+| 4 | Load and explore data | Prints class info and distribution plot |
+| 5 | Train NB, SVM, LR on GPU | Takes ~30 seconds total |
+| 6 | SVM confusion matrix | Rendered inline |
+| 7 | Tokenize for RoBERTa | Builds DataLoaders |
+| 8 | Download RoBERTa-Large | ~1.4 GB download, ~30 sec |
+| 9 | Setup optimizer/scheduler | AdamW + cosine warmup |
+| 10 | Train RoBERTa 5 epochs | ~22 min on T4 |
+| 11 | Evaluate on test set | Loads best checkpoint |
+| 12 | Plot accuracy/loss curves | Train vs Val |
+| 13 | All-model comparison chart | Bar chart with F1 and Accuracy |
+| 14 | Live prediction demo | Test any custom text |
 
 **Step 3 — Custom predictions (Cell 14)**
 ```python
@@ -272,8 +281,8 @@ predict("Your custom text here")
 | Stage | T4 (15 GB) | A100 (40 GB) |
 |---|---|---|
 | Install + download | ~3 min | ~3 min |
-| Classical ML (cuML) | ~30 sec | ~10 sec |
-| RoBERTa-Large (5 epochs) | ~22 min | ~5 min |
+| Classical ML via cuML | ~30 sec | ~10 sec |
+| RoBERTa-Large 5 epochs | ~22 min | ~5 min |
 | **Total** | **~26 min** | **~9 min** |
 
 ---
@@ -318,7 +327,7 @@ i am terrified of what comes next;fear
 | `accelerate` | Training acceleration |
 | `cuml-cu12` | GPU-accelerated classical ML |
 | `cudf-cu12` | GPU DataFrame |
-| `cupy` | GPU array operations (like NumPy) |
+| `cupy` | GPU array operations |
 | `scikit-learn` | TF-IDF, metrics, reporting |
 | `matplotlib` | Plotting |
 | `seaborn` | Statistical visualization |
@@ -352,9 +361,9 @@ pip install matplotlib seaborn wordcloud scikit-learn -q
 ## Key Observations
 
 - **`surprise`** is the hardest class across all models due to severe class imbalance (~3.6% of training data). RoBERTa achieves only 0.79 F1 on it vs 0.97 on `sadness`.
-- **`love` vs `joy`** is the most frequent confusion in classical models — they share overlapping vocabulary (e.g., *"I feel amazing"*, *"you mean everything to me"*).
+- **`love` vs `joy`** is the most frequent confusion in classical models — they share heavily overlapping vocabulary.
 - RoBERTa's **first-epoch validation accuracy (91.7%)** already beats all classical models, demonstrating the power of pretrained contextual embeddings.
-- The **train loss drops to 0.07** by epoch 5 while val loss plateaus at ~0.12, indicating mild overfitting that could be addressed with stronger dropout or label smoothing.
+- The **train loss drops to 0.07** by epoch 5 while val loss plateaus at ~0.12, indicating mild overfitting addressable with stronger dropout or label smoothing.
 
 ---
 
@@ -369,8 +378,4 @@ pip install matplotlib seaborn wordcloud scikit-learn -q
 
 ---
 
-<div align="center">
-
-**Department of Electronics and Communication Engineering · Academic Year 2025–2026**
-
-</div>
+*Department of Electronics and Communication Engineering — Academic Year 2025–2026*
